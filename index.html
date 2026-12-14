@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f4ed">
+  <title>Bíblia — Leitura e busca</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: Georgia, "Times New Roman", serif;
+      color: #29271f;
+      background: #f7f4ed;
+      font-synthesis: none;
+    }
+
+    * { box-sizing: border-box; }
+
+    body { margin: 0; }
+
+    header {
+      padding: 2rem 1rem 1.5rem;
+      text-align: center;
+      background: #344b3b;
+      color: #fffdf6;
+    }
+
+    header h1 { margin: 0; font-size: clamp(2rem, 6vw, 3rem); }
+    header p { margin: 0.5rem 0 0; color: #e2e8de; }
+
+    main { width: min(760px, 100% - 2rem); margin: 2rem auto; }
+
+    .panel {
+      padding: 1.25rem;
+      border: 1px solid #e4dfd2;
+      border-radius: 12px;
+      background: #fffefa;
+      box-shadow: 0 4px 18px #29271f0a;
+    }
+
+    .search { margin-bottom: 1rem; }
+    label { display: block; margin-bottom: 0.4rem; font-weight: 700; }
+
+    input, select, button {
+      min-height: 44px;
+      border: 1px solid #c9c4b8;
+      border-radius: 7px;
+      font: inherit;
+    }
+
+    input, select { width: 100%; padding: 0.6rem 0.7rem; background: white; }
+    input:focus, select:focus, button:focus-visible { outline: 3px solid #a7c39e; outline-offset: 2px; }
+
+    .selectors, .navigation { display: flex; gap: 0.75rem; align-items: end; }
+    .selectors > div { flex: 1; min-width: 0; }
+    .navigation { justify-content: space-between; margin-top: 1rem; }
+
+    button {
+      padding: 0.55rem 0.9rem;
+      background: #344b3b;
+      color: white;
+      cursor: pointer;
+    }
+
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    #status { min-height: 1.5rem; margin: 1rem 0 0; color: #565347; font: 0.95rem Arial, sans-serif; }
+    #content { margin-top: 1.25rem; }
+    h2 { margin: 0 0 1rem; color: #344b3b; }
+
+    .verse {
+      display: grid;
+      grid-template-columns: 2rem 1fr;
+      gap: 0.6rem;
+      padding: 0.65rem 0;
+      border-bottom: 1px solid #eeeae1;
+      font-size: 1.12rem;
+      line-height: 1.65;
+    }
+
+    .verse-number { color: #697861; font: 700 0.85rem Arial, sans-serif; padding-top: 0.25rem; }
+    .result { width: 100%; margin-bottom: 0.65rem; text-align: left; background: #fffefa; color: #29271f; }
+    .result strong { display: block; margin-bottom: 0.3rem; color: #344b3b; }
+    .error { color: #9c2f25 !important; }
+
+    @media (max-width: 520px) {
+      main { width: min(100% - 1rem, 760px); margin: 1rem auto; }
+      .panel { padding: 1rem; }
+      .selectors { align-items: stretch; flex-direction: column; gap: 0.6rem; }
+      .navigation button { padding-inline: 0.65rem; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Bíblia</h1>
+    <p>Leia os capítulos e pesquise pelas palavras do texto.</p>
+  </header>
+  <main>
+    <section class="panel" aria-label="Leitura da Bíblia">
+      <div class="search">
+        <label for="searchInput">Pesquisar na Bíblia</label>
+        <input id="searchInput" type="search" placeholder="Digite uma palavra ou trecho">
+      </div>
+      <div class="selectors">
+        <div>
+          <label for="bookSelect">Livro</label>
+          <select id="bookSelect" disabled></select>
+        </div>
+        <div>
+          <label for="chapterSelect">Capítulo</label>
+          <select id="chapterSelect" disabled></select>
+        </div>
+      </div>
+      <div class="navigation">
+        <button id="previousButton" type="button" disabled>Capítulo anterior</button>
+        <button id="nextButton" type="button" disabled>Próximo capítulo</button>
+      </div>
+      <p id="status" role="status" aria-live="polite">Carregando o texto...</p>
+      <div id="content"></div>
+    </section>
+  </main>
+  <script>
+    const bookSelect = document.querySelector("#bookSelect");
+    const chapterSelect = document.querySelector("#chapterSelect");
+    const searchInput = document.querySelector("#searchInput");
+    const previousButton = document.querySelector("#previousButton");
+    const nextButton = document.querySelector("#nextButton");
+    const status = document.querySelector("#status");
+    const content = document.querySelector("#content");
+    let books = [];
+
+    function showError(message) {
+      status.textContent = message;
+      status.classList.add("error");
+    }
+
+    function updateNavigation() {
+      const book = books[Number(bookSelect.value)];
+      const chapterIndex = Number(chapterSelect.value);
+      previousButton.disabled = chapterIndex === 0;
+      nextButton.disabled = !book || chapterIndex >= book[1].length - 1;
+    }
+
+    function renderChapter() {
+      if (!books.length) return;
+      const [bookName, chapters] = books[Number(bookSelect.value)];
+      const chapterNumber = Number(chapterSelect.value);
+      const verses = chapters[chapterNumber];
+      content.replaceChildren();
+
+      const heading = document.createElement("h2");
+      heading.textContent = `${bookName} ${chapterNumber + 1}`;
+      content.append(heading);
+
+      verses.forEach((text, index) => {
+        const verse = document.createElement("div");
+        verse.className = "verse";
+        const number = document.createElement("span");
+        number.className = "verse-number";
+        number.textContent = String(index + 1);
+        const words = document.createElement("span");
+        words.textContent = text;
+        verse.append(number, words);
+        content.append(verse);
+      });
+
+      status.textContent = `${verses.length} versículos`;
+      status.classList.remove("error");
+      updateNavigation();
+    }
+
+    function selectChapter(bookIndex, chapterIndex) {
+      searchInput.value = "";
+      bookSelect.value = String(bookIndex);
+      populateChapters();
+      chapterSelect.value = String(chapterIndex);
+      renderChapter();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function populateChapters() {
+      const chapters = books[Number(bookSelect.value)][1];
+      chapterSelect.replaceChildren();
+      chapters.forEach((_, index) => {
+        const option = document.createElement("option");
+        option.value = String(index);
+        option.textContent = String(index + 1);
+        chapterSelect.append(option);
+      });
+      chapterSelect.disabled = false;
+    }
+
+    function normalize(text) {
+      return text.toLocaleLowerCase("pt-BR").normalize("NFD").replace(/\p{Diacritic}/gu, "");
+    }
+
+    function searchBible(query) {
+      const needle = normalize(query.trim());
+      content.replaceChildren();
+      if (!needle) {
+        renderChapter();
+        return;
+      }
+
+      let total = 0;
+      const matches = [];
+      books.forEach(([bookName, chapters], bookIndex) => {
+        chapters.forEach((verses, chapterIndex) => {
+          verses.forEach((text, verseIndex) => {
+            if (normalize(text).includes(needle)) {
+              total += 1;
+              if (matches.length < 100) {
+                matches.push({ bookName, bookIndex, chapterIndex, verseIndex, text });
+              }
+            }
+          });
+        });
+      });
+
+      if (!matches.length) {
+        status.textContent = "Nenhum versículo encontrado.";
+        return;
+      }
+
+      status.textContent = total > matches.length
+        ? `Exibindo ${matches.length} de ${total} versículos encontrados.`
+        : `${total} versículo(s) encontrado(s).`;
+
+      matches.forEach((match) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "result";
+        const reference = document.createElement("strong");
+        reference.textContent = `${match.bookName} ${match.chapterIndex + 1}:${match.verseIndex + 1}`;
+        const text = document.createElement("span");
+        text.textContent = match.text;
+        button.append(reference, text);
+        button.addEventListener("click", () => selectChapter(match.bookIndex, match.chapterIndex));
+        content.append(button);
+      });
+    }
+
+    bookSelect.addEventListener("change", () => {
+      populateChapters();
+      renderChapter();
+    });
+    chapterSelect.addEventListener("change", renderChapter);
+    searchInput.addEventListener("input", () => searchBible(searchInput.value));
+    previousButton.addEventListener("click", () => {
+      chapterSelect.value = String(Number(chapterSelect.value) - 1);
+      renderChapter();
+    });
+    nextButton.addEventListener("click", () => {
+      chapterSelect.value = String(Number(chapterSelect.value) + 1);
+      renderChapter();
+    });
+
+    fetch("./biblia.json")
+      .then((response) => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.json();
+      })
+      .then((data) => {
+        if (!Array.isArray(data) || !data.every((book) =>
+          Array.isArray(book) && typeof book[0] === "string" && Array.isArray(book[1])
+        )) {
+          throw new Error("Formato de arquivo inválido.");
+        }
+        books = data;
+        books.forEach(([name], index) => {
+          const option = document.createElement("option");
+          option.value = String(index);
+          option.textContent = name;
+          bookSelect.append(option);
+        });
+        bookSelect.disabled = false;
+        populateChapters();
+        renderChapter();
+      })
+      .catch((error) => showError(`Não foi possível carregar biblia.json: ${error.message}`));
+  </script>
+</body>
+</html>
